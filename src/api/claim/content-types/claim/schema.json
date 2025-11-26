@@ -46,6 +46,25 @@
         "videos",
         "audios"
       ]
+    },
+    "claimerktm": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": [
+        "images",
+        "files",
+        "videos",
+        "audios"
+      ]
+    },
+    "claimerUsername": {
+      "type": "string"
+    },
+    "item": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::item.item",
+      "inversedBy": "claims"
     }
   }
 }

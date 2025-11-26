@@ -47,9 +47,11 @@
 |---------------|--------|-----|------|
 | Create item   | POST   | `/api/items` | Yes |
 | List items    | GET    | `/api/items?populate=*` | Opsional |
-| Detail item   | GET    | `/api/items/{id}?populate=*` | Opsional |
-| Update item   | PUT    | `/api/items/{id}` | Yes |
-| Delete item   | DELETE | `/api/items/{id}` | Yes |
+| Detail item   | GET    | `/api/items/{documentId}?populate=*` | Opsional |
+| Update item   | PUT    | `/api/items/{documentId}` | Yes |
+| Delete item   | DELETE | `/api/items/{documentId}` | Yes |
+
+**Catatan Strapi v5:** Gunakan `documentId` (string) bukan `id` (integer) untuk detail/update/delete.
 
 ### 2.3 Claim
 
@@ -57,13 +59,21 @@
 |-----------------|--------|-----|------|
 | Create claim    | POST   | `/api/claims` | Yes |
 | List claims     | GET    | `/api/claims?populate=*` | Opsional |
-| Detail claim    | GET    | `/api/claims/{id}?populate=*` | Opsional |
-| Update claim    | PUT    | `/api/claims/{id}` | Yes |
-| Delete claim    | DELETE | `/api/claims/{id}` | Yes |
+| Detail claim    | GET    | `/api/claims/{documentId}?populate=*` | Opsional |
+| Update claim    | PUT    | `/api/claims/{documentId}` | Yes |
+| Approve claim   | PUT    | `/api/claims/{documentId}` | Yes |
+| Reject claim    | PUT    | `/api/claims/{documentId}` | Yes |
+| Delete claim    | DELETE | `/api/claims/{documentId}` | Yes |
+
+**Catatan Strapi v5:** Gunakan `documentId` (string) bukan `id` (integer) untuk detail/update/delete.
 
 Catatan:
 - Semua endpoint memakai port 1338 sesuai `config/server.ts`.
 - Role **Public** sebaiknya tidak punya izin `create`, sehingga POST wajib memakai Bearer token dari user login.
+- **Strapi v5**: Untuk detail/update/delete, gunakan `documentId` (string) di URL, bukan `id` (integer).
+  - ✅ Benar: `GET /api/items/ictk32pzpcug07f980rfs8uh?populate=*`
+  - ❌ Salah: `GET /api/items/2?populate=*`
+  - Untuk relasi di body POST, masih bisa pakai `id` integer atau `documentId` string.
 
 ## 3. Struktur Request & Response
 
@@ -100,6 +110,7 @@ Catatan:
 | `reporterPhone`| string              | `"08123..."`               | Kontak pelapor |
 | `imageUrl`     | media relation ID   | `3`                        | ID file upload |
 | `reporter`     | user relation ID    | `1`                        | ID user (opsional) |
+| `claims`       | relation (oneToMany)| Array of claim IDs         | Daftar klaim untuk item ini (auto-populated) |
 
 ### 3.2 Body POST `/api/claims`
 
@@ -113,7 +124,7 @@ Catatan:
     "adminNotes": "Menunggu verifikasi",
     "imageUrl": 5,
     "claimer": 2,          // optional: ID user claimer
-    "locale": "en"         // bila multi-bahasa
+    "item": 2              // WAJIB: ID item yang diklaim
   }
 }
 ```
@@ -129,6 +140,69 @@ Field referensi claim:
 | `adminNotes`  | text      | `"Verifikasi foto KTP"`    | Catatan admin |
 | `claimer`     | relation  | `2`                        | ID user (opsional) |
 | `imageUrl`    | media ID  | `5`                        | Bukti foto klaim |
+| `item`        | relation  | `2` atau `documentId`      | **WAJIB**: ID item yang diklaim (bisa pakai `id` integer atau `documentId` string) |
+
+### 3.3 API Approval & Reject Claim (Admin Panel)
+
+Untuk halaman admin panel yang melakukan approval/reject claim, gunakan **PUT** request untuk update status claim.
+
+#### Approve Claim
+
+**Request:**
+```
+PUT http://localhost:1338/api/claims/{documentId}
+```
+
+**Headers:**
+- `Content-Type: application/json`
+- `Authorization: Bearer <JWT_ADMIN_TOKEN>`
+
+**Body:**
+```json
+{
+  "data": {
+    "statusClaim": "approved",
+    "adminNotes": "Klaim disetujui, silakan ambil barang di kantor"
+  }
+}
+```
+
+#### Reject Claim
+
+**Request:**
+```
+PUT http://localhost:1338/api/claims/{documentId}
+```
+
+**Headers:**
+- `Content-Type: application/json`
+- `Authorization: Bearer <JWT_ADMIN_TOKEN>`
+
+**Body:**
+```json
+{
+  "data": {
+    "statusClaim": "rejected",
+    "adminNotes": "Bukti tidak valid atau tidak sesuai"
+  }
+}
+```
+
+#### ⚡ Auto-Update Status Item (Otomatis)
+
+**Fitur Otomatis:** Ketika claim di-approve, status item akan **otomatis** berubah menjadi `"claimed"`. Tidak perlu melakukan request terpisah untuk update status item.
+
+**Cara Kerja:**
+- Saat `PUT /api/claims/{documentId}` dengan `statusClaim: "approved"`
+- Sistem otomatis mengecek apakah claim memiliki relasi ke item
+- Jika ada, status item akan otomatis diubah menjadi `"claimed"`
+- Proses ini terjadi di backend, tidak perlu request tambahan dari frontend
+
+**Catatan:**
+- `documentId` claim bisa didapat dari response GET claim atau dari list claims.
+- Field `adminNotes` opsional, bisa diisi atau dikosongkan.
+- Pastikan user yang melakukan request memiliki role admin atau permission untuk update claim.
+- **Tidak perlu** melakukan request terpisah untuk update status item, sudah otomatis!
 
 ### 3.3 Response Contoh Item (POST berhasil)
 
@@ -136,6 +210,7 @@ Field referensi claim:
 {
   "data": {
     "id": 2,
+    "documentId": "ictk32pzpcug07f980rfs8uh",
     "attributes": {
       "name": "Dompet Kulit Hitam",
       "description": "Dompet kulit hitam dengan kartu ATM",
@@ -154,7 +229,37 @@ Field referensi claim:
 }
 ```
 
+**Catatan Strapi v5:** 
+- Response akan memiliki `id` (integer) dan `documentId` (string).
+- Untuk detail/update/delete, gunakan `documentId` di URL: `/api/items/{documentId}`
+- Contoh: `GET /api/items/ictk32pzpcug07f980rfs8uh?populate=*`
+
 Karena `populate=*`, blok `attributes.imageUrl.data.attributes` berisi detail file (url, mime, size, dll.). Hal yang sama berlaku untuk klaim (misal relasi `claimer`).
+
+**Relasi Claim ↔ Item:**
+- Setiap claim **harus** terhubung ke satu item via field `item` (ID item).
+- Saat GET item dengan `populate=*`, field `claims` akan menampilkan semua klaim yang terkait dengan item tersebut.
+- Saat GET claim dengan `populate=*`, field `item` akan menampilkan detail item yang diklaim.
+
+**⚠️ Nested Populate (Populate Relasi di Dalam Relasi):**
+- `populate=*` hanya populate relasi langsung, tidak secara recursive.
+- Untuk populate relasi di dalam relasi (misal `imageUrl` di dalam `item`), gunakan nested populate:
+  ```
+  GET /api/claims/{documentId}?populate[item][populate][imageUrl]=*
+  ```
+  atau untuk populate semua relasi di dalam item:
+  ```
+  GET /api/claims/{documentId}?populate[item][populate]=*
+  ```
+- Contoh lengkap:
+  - ✅ `GET /api/claims?populate[item][populate][imageUrl]=*` - List claims dengan item dan imageUrl item
+  - ✅ `GET /api/items?populate[claims][populate][imageUrl]=*` - List items dengan claims dan imageUrl claim
+  - ✅ `GET /api/items?populate[claims][populate][item][populate][imageUrl]=*` - Deep nested populate
+
+**Strapi v5 - Document ID:**
+- Untuk detail/update/delete, gunakan `documentId` (string) bukan `id` (integer).
+- Contoh: `GET /api/items/ictk32pzpcug07f980rfs8uh?populate=*`
+- `documentId` bisa ditemukan di response GET list atau detail.
 
 ## 4. Testing Cepat di Postman
 
@@ -176,6 +281,32 @@ Karena `populate=*`, blok `attributes.imageUrl.data.attributes` berisi detail fi
 4. **GET Items / Claims**  
    - Request: `GET {{base_url}}/api/items?populate=*` atau `GET {{base_url}}/api/claims?populate=*`  
    - Pastikan data + gambar tampil.
+   - Untuk detail: `GET {{base_url}}/api/items/{documentId}?populate=*` (gunakan `documentId` string, bukan `id` integer)
+   - **Nested Populate**: Untuk populate relasi di dalam relasi (misal imageUrl di dalam item saat get claim):
+     - `GET {{base_url}}/api/claims?populate[item][populate][imageUrl]=*`
+     - `GET {{base_url}}/api/items?populate[claims][populate][imageUrl]=*`
+
+5. **Approve/Reject Claim (Admin Panel)**  
+   - Request: `PUT {{base_url}}/api/claims/{documentId}`  
+   - Headers: `Content-Type: application/json`, `Authorization: Bearer {{token}}`  
+   - Body untuk Approve:
+     ```json
+     {
+       "data": {
+         "statusClaim": "approved",
+         "adminNotes": "Klaim disetujui"
+       }
+     }
+     ```
+   - Body untuk Reject:
+     ```json
+     {
+       "data": {
+         "statusClaim": "rejected",
+         "adminNotes": "Bukti tidak valid"
+       }
+     }
+     ```
 
 Gunakan environment Postman:
 - `base_url = http://localhost:1338`

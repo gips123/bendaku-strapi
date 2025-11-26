@@ -59,6 +59,12 @@
       "relation": "manyToOne",
       "target": "plugin::users-permissions.user",
       "inversedBy": "items"
+    },
+    "claims": {
+      "type": "relation",
+      "relation": "oneToMany",
+      "target": "api::claim.claim",
+      "mappedBy": "item"
     }
   }
 }

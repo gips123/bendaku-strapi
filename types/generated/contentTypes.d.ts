@@ -446,13 +446,18 @@ export interface ApiClaimClaim extends Struct.CollectionTypeSchema {
       'manyToOne',
       'plugin::users-permissions.user'
     >;
+    claimerktm: Schema.Attribute.Media<
+      'images' | 'files' | 'videos' | 'audios'
+    >;
     claimerName: Schema.Attribute.String;
     claimerPhone: Schema.Attribute.String;
+    claimerUsername: Schema.Attribute.String;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
     description: Schema.Attribute.Text;
     imageUrl: Schema.Attribute.Media<'images' | 'files' | 'videos' | 'audios'>;
+    item: Schema.Attribute.Relation<'manyToOne', 'api::item.item'>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<'oneToMany', 'api::claim.claim'> &
       Schema.Attribute.Private;
@@ -477,6 +482,7 @@ export interface ApiItemItem extends Struct.CollectionTypeSchema {
     draftAndPublish: true;
   };
   attributes: {
+    claims: Schema.Attribute.Relation<'oneToMany', 'api::claim.claim'>;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
